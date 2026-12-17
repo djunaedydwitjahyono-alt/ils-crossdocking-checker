@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#00696b">
+<title>ILS Crossdocking — Status Checker</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@500;700&family=Barlow+Condensed:wght@700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#e4eeee;--card:#fff;--ink:#0c2b2c;--mute:#557071;--teal:#00696b;--ok:#137a43;--job:#b85400;--off:#68757c}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#061c1d;--card:#0f3031;--ink:#eefafa;--mute:#9dbfc0;--teal:#04595b}}
+*{box-sizing:border-box;margin:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font-family:Barlow,system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+h1,h2,.clock,.sum b{font-family:'Barlow Condensed','Arial Narrow',sans-serif;font-weight:800}
+header{display:flex;align-items:center;gap:2vw;padding:1.6vh 2vw;background:var(--teal);color:#fff}
+.logo{background:#fff;border-radius:1vh;padding:.8vh 1vh;height:11vh}
+.logo img{height:100%;display:block}
+h1{font-size:clamp(26px,3.8vw,88px);line-height:1;flex:1}
+h1 small{display:block;font:500 .4em Barlow,system-ui,sans-serif;margin-top:.3em}
+.time{text-align:right;font-size:clamp(13px,1.2vw,28px)}
+.clock{font-size:clamp(28px,4vw,92px);line-height:1;font-variant-numeric:tabular-nums}
+.sum{display:grid;grid-template-columns:repeat(3,1fr);gap:1.2vw;padding:1.2vh 2vw}
+.sum div{background:var(--s);color:#fff;border-radius:1.2vh;padding:.4vh 1.4vw;display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:clamp(16px,2.2vw,50px)}
+.sum b{font-size:1.7em}
+#board{flex:1;min-height:0;display:flex;gap:1.2vw;padding:0 2vw}
+.panel{flex:var(--n) 1 0;min-width:0;display:flex;flex-direction:column}
+h2{font-size:clamp(20px,2.2vw,50px);border-bottom:.5vh solid var(--teal);margin-bottom:1.2vh}
+.grid{flex:1;min-height:0;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--w),1fr));gap:calc(var(--w)*.06);grid-auto-rows:max-content;align-content:start;padding-bottom:6px}
+.c{background:var(--card);border:calc(var(--w)*.022) solid var(--s);border-radius:calc(var(--w)*.1);overflow:hidden;text-align:center}
+.a{width:calc(var(--w)*.56);height:calc(var(--w)*.56);margin:calc(var(--w)*.07) auto calc(var(--w)*.04);border-radius:50%;border:calc(var(--w)*.025) solid var(--s);background:var(--bg);display:grid;place-items:center;font-size:calc(var(--w)*.32);line-height:1;overflow:hidden}
+.a img{width:100%;height:100%;object-fit:cover}
+.n{font-weight:700;font-size:calc(var(--w)*.125);line-height:1.15;padding:0 4px;height:2.5em;display:flex;align-items:center;justify-content:center;overflow-wrap:anywhere}
+.st{background:var(--s);color:#fff;font:800 calc(var(--w)*.14)/1.6 'Barlow Condensed','Arial Narrow',sans-serif}
+.standby{--s:var(--ok)}.job{--s:var(--job)}.absen{--s:var(--off)}.absen .a{filter:grayscale(1);opacity:.45}
+.standby .a{animation:bob 2.4s ease-in-out infinite}
+.job .a{animation:pulse 1.4s ease-out infinite}
+.job .st{background-image:repeating-linear-gradient(45deg,#fff3 0 10px,transparent 10px 20px);background-size:28px 28px;animation:move 1s linear infinite}
+.c{animation:in .6s backwards;animation-delay:calc(var(--i)*60ms)}
+.prev{width:44px;height:44px;border-radius:50%;object-fit:cover}
+@keyframes bob{50%{transform:translateY(-7%) rotate(3deg)}}
+@keyframes pulse{0%{box-shadow:0 0 0 0 var(--job)}100%{box-shadow:0 0 0 14px transparent}}
+@keyframes move{to{background-position:28px 0}}
+@keyframes in{from{opacity:0;transform:scale(.85)}}
+footer{display:flex;justify-content:space-between;align-items:center;padding:.8vh 2vw;color:var(--mute);font-size:clamp(12px,1vw,22px)}
+button,input,select{font:inherit;padding:9px 12px;border-radius:8px;border:1px solid var(--off);background:var(--card);color:var(--ink)}
+button{cursor:pointer;font-weight:700}
+#admin{position:fixed;inset:5vh 5vw;background:var(--bg);border:3px solid var(--teal);border-radius:16px;padding:20px;overflow:auto;font-size:17px;box-shadow:0 0 0 100vmax #0009}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0}
+.row b{flex:1;min-width:120px}
+button.hadir{min-width:230px;border:2px solid var(--ok);color:var(--ok)}
+button.hadir.standby{background:var(--ok);color:#fff}
+button.hadir.job{background:var(--job);border-color:var(--job);color:#fff;cursor:default}
+button.hadir:active{transform:scale(.96)}
+button.hadir.wait{opacity:.6;cursor:wait}
+#msg{position:sticky;top:0;z-index:1;background:var(--card);font-weight:700;padding:8px;border-radius:8px}
+#msg:empty{display:none}
+#board .grid{min-width:0}
+.job-info{font-size:calc(var(--w)*.082);line-height:1.35;padding:calc(var(--w)*.05);border-top:2px solid var(--s);text-align:left;overflow-wrap:anywhere}
+.job-info b{display:block;font-size:1.15em}
+.lembur{color:var(--job);font-weight:700}
+.tab.on{background:var(--teal);color:#fff}
+.c.job{cursor:pointer}
+.c.job:hover{filter:brightness(1.05)}
+#jm{position:fixed;inset:0;background:#000b;display:grid;place-items:center;z-index:5;padding:3vh 3vw}
+#jm .box{background:var(--bg);border:3px solid var(--job);border-radius:16px;width:min(760px,100%);max-height:94vh;overflow:auto;padding:20px;font-size:18px}
+.jh{display:flex;align-items:center;gap:14px;margin-bottom:6px}
+.jh .jp{width:64px;height:64px;border-radius:50%;background:var(--card);border:3px solid var(--job);display:grid;place-items:center;font-size:36px;overflow:hidden;flex:none}
+.jh .jp img{width:100%;height:100%;object-fit:cover}
+.jh h3{flex:1;font:800 clamp(26px,3vw,40px)/1.1 'Barlow Condensed','Arial Narrow',sans-serif}
+.jb{background:var(--card);border:2px solid var(--off);border-radius:12px;padding:14px;margin:12px 0}
+.jb.PROSES{border-color:var(--job)}
+.jb .t{font:800 1.5em/1.1 'Barlow Condensed','Arial Narrow',sans-serif}
+.jb .t span{font:700 .6em Barlow,system-ui,sans-serif;color:#fff;background:var(--off);border-radius:6px;padding:2px 8px;vertical-align:middle;margin-left:6px}
+.jb.PROSES .t span{background:var(--job)}
+.jb dl{display:grid;grid-template-columns:auto 1fr;gap:3px 14px;margin:10px 0}
+.jb dt{color:var(--mute)}
+.jb dd{font-weight:700;overflow-wrap:anywhere}
+.jb textarea{width:100%;min-height:72px;padding:9px 12px;border-radius:8px;border:2px solid var(--job);background:var(--card);color:var(--ink);font:inherit;margin:6px 0}
+.late{color:var(--job);font-weight:700}
+.ok-btn{width:100%;margin-top:8px;padding:13px 18px;font-size:1.1em;background:var(--ok);border-color:var(--ok);color:#fff}
+.ok-btn[data-sure="1"]{background:var(--job);border-color:var(--job)}
+.ok-btn[disabled]{background:var(--off);border-color:var(--off);opacity:.6;cursor:not-allowed}
+#jmsg{font-weight:700;min-height:1.3em;margin-top:6px}
+@media (max-width:800px){body{overflow:auto;height:auto}header{flex-wrap:wrap}.logo{height:56px}.sum{grid-template-columns:1fr}#board{flex-direction:column;flex:none}.grid{overflow:visible}#board .grid{flex:none}footer{flex-wrap:wrap;gap:8px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo"><img alt="CKB Integrated Logistics Services" src="data:image/png;base64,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"></div>
+  <h1>ILS CROSSDOCKING<small id="sub">Ketersediaan checker</small></h1>
+  <div class="time"><div class="clock" id="clock"></div><div id="date"></div></div>
+</header>
+<div class="sum" id="sum"></div>
+<div id="board"></div>
+<footer><span id="info">Memuat data…</span><span><button id="install" hidden>⬇ Pasang aplikasi</button> <button id="open">Atur checker</button></span></footer>
+
+<div id="jm" hidden><div class="box"><div id="jbox"></div><div id="jmsg" role="status"></div><div class="row"><button id="jclose">Tutup</button></div></div></div>
+<section id="admin" hidden>
+  <div class="row"><b>Atur checker (Admin / Supervisor)</b><button id="close">Tutup</button></div>
+  <div id="msg" role="status"></div>
+  <div class="row" id="login">
+    <input id="user" placeholder="Username" autocomplete="username">
+    <input id="pass" type="password" placeholder="Password" autocomplete="current-password">
+    <button id="masuk">Masuk</button>
+  </div>
+  <div id="panel" hidden>
+    <div class="row">
+      <input id="nama" placeholder="Nama checker baru">
+      <select id="shift"><option value="1">Shift 1</option><option value="2">Shift 2</option></select>
+      <button id="add">Tambah</button>
+    </div>
+    <div class="row" id="tabs"></div>
+    <div id="list"></div>
+  </div>
+</section>
+<script src="config.js"></script>
+<script>
+const FACES = ['🐱','🐶','🐼','🦊','🐸','🐵','🐯','🐨','🐰','🐧','🦁','🐮','🐷','🐙','🦉','🐢'];
+const LABEL = {standby:'Stand By', job:'On Job', absen:'Absen'};
+const $ = id => document.getElementById(id);
+let rows = [], token = '', last = '', active = '1', tab = '', limit = 30, openNama = null;
+
+const esc = t => String(t).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const face = r => r.avatar || FACES[[...r.nama].reduce((a, c) => a + c.charCodeAt(0), 0) % FACES.length];
+
+const pic = r => r.foto ? `<img alt="" src="${esc(r.foto)}">` : esc(face(r));
+
+// Foto dipotong persegi & diperkecil di browser supaya muat disimpan di Sheet
+function upload(file, nama) {
+  const img = new Image(), url = URL.createObjectURL(file);
+  img.onload = () => {
+    const c = document.createElement('canvas'), n = Math.min(img.width, img.height);
+    c.width = c.height = 240;
+    const x = c.getContext('2d');
+    x.fillStyle = '#fff'; x.fillRect(0, 0, 240, 240);
+    x.drawImage(img, (img.width - n) / 2, (img.height - n) / 2, n, n, 0, 0, 240, 240);
+    URL.revokeObjectURL(url);
+    let q = .85, data = c.toDataURL('image/jpeg', q);
+    while (data.length > 45000 && q > .3) data = c.toDataURL('image/jpeg', q -= .1);
+    save({nama, foto: data});
+  };
+  img.onerror = () => $('msg').textContent = 'File itu bukan gambar yang bisa dibaca. Pakai JPG atau PNG.';
+  img.src = url;
+}
+
+function run(fn, done, ...args) {
+  const gagal = e => { $('msg').textContent = $('info').textContent = 'Gagal: ' + e.message; if (openNama) { jobModal(openNama, true); $('jmsg').textContent = 'Gagal: ' + e.message; } if (token) admin(); };
+  // Content-Type text/plain supaya browser tidak mengirim preflight (tidak didukung Apps Script)
+  fetch(API_URL, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify({fn, args})})
+    .then(r => r.json())
+    .then(j => { if (j.error) throw new Error(j.error); done(j.result); })
+    .catch(gagal);
+}
+function load() { run('getCheckerBoard', show); }
+
+// Cari ukuran kartu terbesar yang muat di layar tanpa perlu digulir
+function fit() {
+  const board = $('board'), grids = [...board.querySelectorAll('.grid')];
+  if (innerWidth <= 800) return board.style.setProperty('--w', '150px'); // HP: 2 kolom, bisa digulir
+  let lo = 80, hi = 340;
+  while (hi - lo > 2) {
+    const mid = (lo + hi) / 2;
+    board.style.setProperty('--w', mid + 'px');
+    if (grids.every(g => g.scrollHeight <= g.clientHeight + 1 && g.scrollWidth <= g.clientWidth + 1)) lo = mid; else hi = mid;
+  }
+  board.style.setProperty('--w', lo + 'px');
+}
+
+function show(res) {
+  rows = res.rows;
+  const now = JSON.stringify(res);
+  const same = now === last;
+  last = now;
+  $('info').textContent = 'Diperbarui ' + new Date().toLocaleTimeString('id-ID') + ', otomatis tiap 30 detik';
+  if (same) return; // data sama: jangan gambar ulang, animasi tetap mulus
+  if (res.disabled) { $('info').textContent = 'Dashboard publik sedang dinonaktifkan.'; $('board').innerHTML = $('sum').innerHTML = ''; return; }
+  active = res.shift; limit = res.limit || 30;
+  // Layar hanya shift aktif, ditambah shift lain yang masih On Job
+  const order = {job:0, standby:1, absen:2};
+  const list = rows.filter(r => r.shift === active || r.status === 'job').sort((a, b) => order[a.status] - order[b.status]);
+  $('sub').textContent = `Shift ${active} · ${active === '1' ? '08.00 – 16.00' : '16.01 – 00.00'} WIB`;
+  $('sum').innerHTML = Object.keys(LABEL).map(k =>
+    `<div class="${k}">${LABEL[k]}<b>${list.filter(r => r.status === k).length}</b></div>`).join('');
+  $('board').innerHTML = list.length ? '<div class="grid">' + list.map((r, i) =>
+    `<div class="c ${r.status}" style="--i:${i}"${r.status === 'job' ? ` data-n="${esc(r.nama)}" title="Ketuk untuk detail"` : ''}><div class="a">${pic(r)}</div><div class="n">${esc(r.nama)}</div><div class="st">${LABEL[r.status]}</div>${detail(r)}</div>`).join('') + '</div>'
+    : `<p>Belum ada checker di Shift ${active}. Atur lewat tombol Atur checker.</p>`;
+  fit();
+  if (openNama) jobModal(openNama);
+  if (token && !$('list').contains(document.activeElement)) admin();
+}
+
+const jam = t => t ? new Date(t).toLocaleTimeString('en-GB', {timeZone:'Asia/Jakarta', hour:'2-digit', minute:'2-digit'}) : '-';
+function detail(r) {
+  const over = r.shift !== active ? `<div class="lembur">Lanjutan Shift ${esc(r.shift || '-')}</div>` : '';
+  const j = r.jobs[0];
+  if (!j) return '';
+  return `<div class="job-info">${over}<b>${esc(j.customer)}</b>
+    <div>${esc(j.aktivitas)}</div>
+    <div>${esc(j.nopol || '-')} · ${esc(j.supplier || '-')}</div>
+    <div>Area ${esc(j.area)} · ${esc(j.koli || '-')} koli</div>
+    <div>${j.status === 'PROSES' ? 'Proses sejak ' + jam(j.mulai) : 'Menunggu, datang ' + jam(j.datang)}</div>
+    ${r.jobs.length > 1 ? `<div>+${r.jobs.length - 1} job lain</div>` : ''}</div>`;
+}
+
+function admin() {
+  const opt = (v, t, cur) => `<option value="${v}"${v === cur ? ' selected' : ''}>${t}</option>`;
+  if (tab === null) tab = active;
+  const names = {'1':'Shift 1', '2':'Shift 2', '':'Belum diatur'};
+  $('tabs').innerHTML = Object.keys(names).sort().reverse().map(s =>
+    `<button class="tab${s === tab ? ' on' : ''}" data-s="${s}">${names[s]} (${rows.filter(r => r.shift === s).length})</button>`).join('')
+    + (tab ? `<button id="semua">✓ Tandai semua ${names[tab]} hadir</button>` : '');
+  $('list').innerHTML = rows.map((r, i) => r.shift !== tab ? '' : `<div class="row" data-i="${i}">${r.foto ? `<img class="prev" alt="" src="${esc(r.foto)}">` : ''}<b>${esc(r.nama)}</b>
+    <label>Foto <input type="file" accept="image/*" data-k="foto"></label>
+    ${r.foto ? '<button data-k="hapus">Hapus foto</button>' : ''}
+    <select data-k="avatar" aria-label="Gambar">${FACES.map(f => opt(f, f, face(r))).join('')}</select>
+    <select data-k="shift" aria-label="Shift">${opt('', 'Pilih shift', r.shift)}${opt('1', 'Shift 1', r.shift)}${opt('2', 'Shift 2', r.shift)}</select>
+    <button data-k="hadir" class="hadir ${r.status}" aria-pressed="${r.status !== 'absen'}"${r.status === 'job' ? ' disabled' : ''}>${{absen:'Tandai hadir', standby:'✓ Hadir, Stand By', job:'On Job (dari DockQ)'}[r.status]}</button></div>`).join('') || '<p>Tidak ada checker.</p>';
+}
+$('tabs').onclick = e => {
+  if (e.target.id === 'semua') {
+    $('msg').textContent = 'Menyimpan…';
+    run('hadirSemua', res => { $('msg').textContent = res.ok ? 'Semua ditandai hadir.' : res.message; last = ''; load(); }, token, tab);
+  } else if (e.target.dataset.s !== undefined) { tab = e.target.dataset.s; admin(); }
+};
+
+function save(data, done) {
+  $('msg').textContent = 'Menyimpan…';
+  run('saveBoardChecker', res => {
+    $('msg').textContent = res.ok ? 'Tersimpan.' : res.message;
+    if (res.authError) { token = ''; $('panel').hidden = true; $('login').hidden = false; }
+    if (res.ok) { if (done) done(); document.activeElement.blur(); last = ''; load(); }
+    else if (token) admin();
+  }, token, data);
+}
+
+$('open').onclick = () => $('admin').hidden = false;
+$('close').onclick = () => $('admin').hidden = true;
+$('masuk').onclick = () => run('loginUser', res => {
+  if (!res.ok || !['ADMIN','SUPERVISOR'].includes(res.role)) {
+    $('msg').textContent = res.ok ? 'Hanya Admin atau Supervisor yang bisa mengatur.' : res.message; return;
+  }
+  token = res.token; $('pass').value = ''; $('msg').textContent = '';
+  $('login').hidden = true; $('panel').hidden = false; tab = null; last = ''; admin(); load();
+}, $('user').value.trim(), $('pass').value);
+$('add').onclick = () => save({nama: $('nama').value, shift: $('shift').value, aktif: true}, () => $('nama').value = '');
+$('list').onchange = e => {
+  const r = rows[e.target.closest('.row').dataset.i];
+  if (e.target.dataset.k === 'foto') { if (e.target.files[0]) upload(e.target.files[0], r.nama); }
+  else save({nama: r.nama, [e.target.dataset.k]: e.target.value});
+};
+$('list').onclick = e => {
+  const k = e.target.dataset.k;
+  if (k !== 'hadir' && k !== 'hapus') return;
+  const r = rows[e.target.closest('.row').dataset.i];
+  if (k === 'hapus') return save({nama: r.nama, foto: ''});
+  const hadir = r.status === 'absen', b = e.target;
+  b.disabled = true; b.classList.add('wait'); b.textContent = 'Menyimpan…';
+  save({nama: r.nama, hadir}, () => {
+    // Langsung ubah tampilan tombol, tanpa menunggu muat ulang
+    r.status = hadir ? 'standby' : 'absen';
+    admin();
+    $('msg').textContent = r.nama + (hadir ? ' sekarang Stand By.' : ' ditandai Absen.');
+  });
+};
+
+// ---- Detail job + tombol Selesai (hanya untuk job berstatus PROSES) ----
+function jobCard(j) {
+  const proses = j.status === 'PROSES';
+  const late = proses && j.mulai && Date.now() - new Date(j.mulai).getTime() > limit * 60000;
+  return `<div class="jb ${j.status}"><div class="t">${esc(j.customer)}<span>${proses ? 'PROSES' : 'MENUNGGU'}</span></div>
+    <dl><dt>Aktivitas</dt><dd>${esc(j.aktivitas || '-')}</dd>
+    <dt>Nopol</dt><dd>${esc(j.nopol || '-')}</dd>
+    <dt>Supplier</dt><dd>${esc(j.supplier || '-')}</dd>
+    <dt>Area</dt><dd>${esc(j.area || '-')}</dd>
+    <dt>Koli</dt><dd>${esc(j.koli || '-')}</dd>
+    <dt>Datang</dt><dd>${jam(j.datang)}</dd>
+    <dt>Mulai proses</dt><dd>${proses ? jam(j.mulai) : 'Belum diproses'}</dd></dl>
+    ${late ? `<div class="late">Proses melebihi ${limit} menit. Alasan keterlambatan wajib diisi.</div><textarea placeholder="cth. Forklift antre, barang berat, dokumen belum lengkap" aria-label="Alasan keterlambatan"></textarea>` : ''}
+    ${proses ? `<button class="ok-btn" data-fin="${esc(j.id)}">✔ Selesai</button>`
+             : '<button class="ok-btn" disabled>Belum diproses, belum bisa diselesaikan</button>'}</div>`;
+}
+function jobModal(nama, force) {
+  const r = rows.find(x => x.nama === nama);
+  if (!r || !r.jobs.length) { closeJob(); return; }
+  const ae = document.activeElement;
+  if (!force && !$('jm').hidden && ae && ae.tagName === 'TEXTAREA' && $('jm').contains(ae)) return; // jangan ganggu yang sedang mengetik
+  openNama = nama; $('jm').hidden = false;
+  $('jbox').innerHTML = `<div class="jh"><div class="jp">${pic(r)}</div><h3>${esc(r.nama)}</h3></div>` + r.jobs.map(jobCard).join('');
+}
+function closeJob() { openNama = null; $('jm').hidden = true; $('jbox').innerHTML = ''; }
+$('board').onclick = e => {
+  const c = e.target.closest('.c[data-n]');
+  if (c) { $('jmsg').textContent = ''; jobModal(c.dataset.n, true); }
+};
+$('jm').onclick = e => {
+  if (e.target === $('jm') || e.target.id === 'jclose') return closeJob();
+  const b = e.target.closest('[data-fin]');
+  if (!b || b.disabled) return;
+  const ta = b.closest('.jb').querySelector('textarea'), alasan = ta ? ta.value.trim() : '';
+  if (ta && !alasan) { $('jmsg').textContent = 'Alasan keterlambatan wajib diisi.'; ta.focus(); return; }
+  if (b.dataset.sure !== '1') { // tekan dua kali supaya tidak selesai karena salah ketuk
+    b.dataset.sure = '1'; b.textContent = 'Tekan lagi untuk konfirmasi Selesai';
+    setTimeout(() => { if (b.isConnected && !b.disabled) { delete b.dataset.sure; b.textContent = '✔ Selesai'; } }, 4000);
+    return;
+  }
+  b.disabled = true; b.textContent = 'Menyimpan…'; $('jmsg').textContent = '';
+  run('checkerFinishJob', res => {
+    if (!res.ok) { jobModal(openNama, true); $('jmsg').textContent = res.message; return; }
+    $('jmsg').textContent = 'Job diselesaikan.'; last = ''; load();
+  }, b.dataset.fin, alasan);
+};
+function tick() {
+  const d = new Date(), z = {timeZone:'Asia/Jakarta'};
+  $('clock').textContent = d.toLocaleTimeString('en-GB', z);
+  $('date').textContent = d.toLocaleDateString('id-ID', {...z, weekday:'long', day:'numeric', month:'long', year:'numeric'});
+}
+tick(); setInterval(tick, 1000);
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+let prompt_;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); prompt_ = e; $('install').hidden = false; });
+$('install').onclick = () => { prompt_.prompt(); $('install').hidden = true; };
+addEventListener('resize', fit);
+document.fonts.ready.then(fit);
+if ((window.API_URL || '').startsWith('https://')) { load(); setInterval(load, 30000); }
+else $('info').textContent = 'URL web app belum diisi di config.js.';
+</script>
+</body>
+</html>
