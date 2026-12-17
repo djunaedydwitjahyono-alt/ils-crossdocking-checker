@@ -2,12 +2,7 @@
 <html lang="id">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="icon-192.png">
-<link rel="icon" href="icon-192.png">
-<meta name="theme-color" content="#00696b">
-<title>ILS Crossdocking — Status Checker</title>
+<base target="_top">
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@500;700&family=Barlow+Condensed:wght@700;800&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light;--bg:#e4eeee;--card:#fff;--ink:#0c2b2c;--mute:#557071;--teal:#00696b;--ok:#137a43;--job:#b85400;--off:#68757c}
@@ -84,9 +79,11 @@ button.hadir.wait{opacity:.6;cursor:wait}
 .late{color:var(--job);font-weight:700}
 .ok-btn{width:100%;margin-top:8px;padding:13px 18px;font-size:1.1em;background:var(--ok);border-color:var(--ok);color:#fff}
 .ok-btn[data-sure="1"]{background:var(--job);border-color:var(--job)}
+.ok-btn.start-btn{background:var(--teal);border-color:var(--teal)}
+.ok-btn.start-btn[data-sure="1"]{background:var(--job);border-color:var(--job)}
 .ok-btn[disabled]{background:var(--off);border-color:var(--off);opacity:.6;cursor:not-allowed}
 #jmsg{font-weight:700;min-height:1.3em;margin-top:6px}
-@media (max-width:800px){body{overflow:auto;height:auto}header{flex-wrap:wrap}.logo{height:56px}.sum{grid-template-columns:1fr}#board{flex-direction:column;flex:none}.grid{overflow:visible}#board .grid{flex:none}footer{flex-wrap:wrap;gap:8px}}
+@media (max-width:800px){body{overflow:auto;height:auto}header{flex-wrap:wrap}.logo{height:56px}.sum{grid-template-columns:1fr}#board{flex-direction:column;flex:none}.grid{overflow:visible}}
 </style>
 </head>
 <body>
@@ -97,7 +94,7 @@ button.hadir.wait{opacity:.6;cursor:wait}
 </header>
 <div class="sum" id="sum"></div>
 <div id="board"></div>
-<footer><span id="info">Memuat data…</span><span><button id="install" hidden>⬇ Pasang aplikasi</button> <button id="open">Atur checker</button></span></footer>
+<footer><span id="info">Memuat data…</span><button id="open">Atur checker</button></footer>
 
 <div id="jm" hidden><div class="box"><div id="jbox"></div><div id="jmsg" role="status"></div><div class="row"><button id="jclose">Tutup</button></div></div></div>
 <section id="admin" hidden>
@@ -118,7 +115,6 @@ button.hadir.wait{opacity:.6;cursor:wait}
     <div id="list"></div>
   </div>
 </section>
-<script src="config.js"></script>
 <script>
 const FACES = ['🐱','🐶','🐼','🦊','🐸','🐵','🐯','🐨','🐰','🐧','🦁','🐮','🐷','🐙','🦉','🐢'];
 const LABEL = {standby:'Stand By', job:'On Job', absen:'Absen'};
@@ -149,19 +145,14 @@ function upload(file, nama) {
 }
 
 function run(fn, done, ...args) {
-  const gagal = e => { $('msg').textContent = $('info').textContent = 'Gagal: ' + e.message; if (openNama) { jobModal(openNama, true); $('jmsg').textContent = 'Gagal: ' + e.message; } if (token) admin(); };
-  // Content-Type text/plain supaya browser tidak mengirim preflight (tidak didukung Apps Script)
-  fetch(API_URL, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify({fn, args})})
-    .then(r => r.json())
-    .then(j => { if (j.error) throw new Error(j.error); done(j.result); })
-    .catch(gagal);
+  google.script.run.withSuccessHandler(done)
+    .withFailureHandler(e => { $('msg').textContent = $('info').textContent = 'Gagal: ' + e.message; if (openNama) { jobModal(openNama, true); $('jmsg').textContent = 'Gagal: ' + e.message; } if (token) admin(); })[fn](...args);
 }
 function load() { run('getCheckerBoard', show); }
 
 // Cari ukuran kartu terbesar yang muat di layar tanpa perlu digulir
 function fit() {
   const board = $('board'), grids = [...board.querySelectorAll('.grid')];
-  if (innerWidth <= 800) return board.style.setProperty('--w', '150px'); // HP: 2 kolom, bisa digulir
   let lo = 80, hi = 340;
   while (hi - lo > 2) {
     const mid = (lo + hi) / 2;
@@ -268,7 +259,7 @@ $('list').onclick = e => {
   });
 };
 
-// ---- Detail job + tombol Selesai (hanya untuk job berstatus PROSES) ----
+// ---- Detail job: tombol Mulai Proses (WAITING -> PROSES) dan Selesai (PROSES -> SELESAI) ----
 function jobCard(j) {
   const proses = j.status === 'PROSES';
   const late = proses && j.mulai && Date.now() - new Date(j.mulai).getTime() > limit * 60000;
@@ -282,7 +273,7 @@ function jobCard(j) {
     <dt>Mulai proses</dt><dd>${proses ? jam(j.mulai) : 'Belum diproses'}</dd></dl>
     ${late ? `<div class="late">Proses melebihi ${limit} menit. Alasan keterlambatan wajib diisi.</div><textarea placeholder="cth. Forklift antre, barang berat, dokumen belum lengkap" aria-label="Alasan keterlambatan"></textarea>` : ''}
     ${proses ? `<button class="ok-btn" data-fin="${esc(j.id)}">✔ Selesai</button>`
-             : '<button class="ok-btn" disabled>Belum diproses, belum bisa diselesaikan</button>'}</div>`;
+             : `<button class="ok-btn start-btn" data-start="${esc(j.id)}">▶ Mulai Proses</button>`}</div>`;
 }
 function jobModal(nama, force) {
   const r = rows.find(x => x.nama === nama);
@@ -299,20 +290,29 @@ $('board').onclick = e => {
 };
 $('jm').onclick = e => {
   if (e.target === $('jm') || e.target.id === 'jclose') return closeJob();
-  const b = e.target.closest('[data-fin]');
+  const b = e.target.closest('[data-fin],[data-start]');
   if (!b || b.disabled) return;
-  const ta = b.closest('.jb').querySelector('textarea'), alasan = ta ? ta.value.trim() : '';
+  const start = b.dataset.start !== undefined;
+  const label = start ? '▶ Mulai Proses' : '✔ Selesai';
+  const ta = start ? null : b.closest('.jb').querySelector('textarea'), alasan = ta ? ta.value.trim() : '';
   if (ta && !alasan) { $('jmsg').textContent = 'Alasan keterlambatan wajib diisi.'; ta.focus(); return; }
-  if (b.dataset.sure !== '1') { // tekan dua kali supaya tidak selesai karena salah ketuk
-    b.dataset.sure = '1'; b.textContent = 'Tekan lagi untuk konfirmasi Selesai';
-    setTimeout(() => { if (b.isConnected && !b.disabled) { delete b.dataset.sure; b.textContent = '✔ Selesai'; } }, 4000);
+  if (b.dataset.sure !== '1') { // tekan dua kali supaya tidak berubah status karena salah ketuk
+    b.dataset.sure = '1'; b.textContent = start ? 'Tekan lagi untuk konfirmasi Mulai Proses' : 'Tekan lagi untuk konfirmasi Selesai';
+    setTimeout(() => { if (b.isConnected && !b.disabled) { delete b.dataset.sure; b.textContent = label; } }, 4000);
     return;
   }
   b.disabled = true; b.textContent = 'Menyimpan…'; $('jmsg').textContent = '';
-  run('checkerFinishJob', res => {
-    if (!res.ok) { jobModal(openNama, true); $('jmsg').textContent = res.message; return; }
-    $('jmsg').textContent = 'Job diselesaikan.'; last = ''; load();
-  }, b.dataset.fin, alasan);
+  if (start) {
+    run('checkerStartJob', res => {
+      if (!res.ok) { jobModal(openNama, true); $('jmsg').textContent = res.message; last = ''; load(); return; }
+      $('jmsg').textContent = 'Job mulai diproses.'; last = ''; load();
+    }, b.dataset.start);
+  } else {
+    run('checkerFinishJob', res => {
+      if (!res.ok) { jobModal(openNama, true); $('jmsg').textContent = res.message; return; }
+      $('jmsg').textContent = 'Job diselesaikan.'; last = ''; load();
+    }, b.dataset.fin, alasan);
+  }
 };
 function tick() {
   const d = new Date(), z = {timeZone:'Asia/Jakarta'};
@@ -320,14 +320,9 @@ function tick() {
   $('date').textContent = d.toLocaleDateString('id-ID', {...z, weekday:'long', day:'numeric', month:'long', year:'numeric'});
 }
 tick(); setInterval(tick, 1000);
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
-let prompt_;
-addEventListener('beforeinstallprompt', e => { e.preventDefault(); prompt_ = e; $('install').hidden = false; });
-$('install').onclick = () => { prompt_.prompt(); $('install').hidden = true; };
 addEventListener('resize', fit);
 document.fonts.ready.then(fit);
-if ((window.API_URL || '').startsWith('https://')) { load(); setInterval(load, 30000); }
-else $('info').textContent = 'URL web app belum diisi di config.js.';
+load(); setInterval(load, 30000);
 </script>
 </body>
 </html>
