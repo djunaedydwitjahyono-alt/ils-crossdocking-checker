@@ -5,7 +5,7 @@ self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET' || u.origin !== location.origin) return;
   e.respondWith(fetch(e.request).then(r => {
     const copy = r.clone();
-    if (r.ok) caches.open('checker-v1').then(c => c.put(e.request, copy));
+    if (r.ok) caches.open('checker-v2').then(c => c.put(e.request, copy));
     return r;
   }).catch(() => caches.match(e.request)));
 });
