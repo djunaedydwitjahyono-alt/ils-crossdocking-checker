@@ -57,6 +57,7 @@ button.hadir.standby{background:var(--ok);color:#fff}
 button.hadir.job{background:var(--job);border-color:var(--job);color:#fff;cursor:default}
 button.hadir:active{transform:scale(.96)}
 button.hadir.wait{opacity:.6;cursor:wait}
+.swap{background:var(--card);border:2px solid var(--teal);border-radius:12px;padding:8px 12px}.swap select{flex:1;min-width:150px}.swap .arrow{font-weight:800;font-size:1.3em;color:var(--teal)}#tukar{background:var(--teal);border-color:var(--teal);color:#fff}#tukar[disabled]{opacity:.6;cursor:wait}
 #msg{position:sticky;top:0;z-index:1;background:var(--card);font-weight:700;padding:8px;border-radius:8px}
 #msg:empty{display:none}
 #board .grid{min-width:0}
@@ -84,8 +85,6 @@ button.hadir.wait{opacity:.6;cursor:wait}
 .late{color:var(--job);font-weight:700}
 .ok-btn{width:100%;margin-top:8px;padding:13px 18px;font-size:1.1em;background:var(--ok);border-color:var(--ok);color:#fff}
 .ok-btn[data-sure="1"]{background:var(--job);border-color:var(--job)}
-.ok-btn.start-btn{background:var(--teal);border-color:var(--teal)}
-.ok-btn.start-btn[data-sure="1"]{background:var(--job);border-color:var(--job)}
 .ok-btn[disabled]{background:var(--off);border-color:var(--off);opacity:.6;cursor:not-allowed}
 #jmsg{font-weight:700;min-height:1.3em;margin-top:6px}
 @media (max-width:800px){body{overflow:auto;height:auto}header{flex-wrap:wrap}.logo{height:56px}.sum{grid-template-columns:1fr}#board{flex-direction:column;flex:none}.grid{overflow:visible}#board .grid{flex:none}footer{flex-wrap:wrap;gap:8px}}
@@ -115,6 +114,13 @@ button.hadir.wait{opacity:.6;cursor:wait}
       <input id="nama" placeholder="Nama checker baru">
       <select id="shift"><option value="1">Shift 1</option><option value="2">Shift 2</option></select>
       <button id="add">Tambah</button>
+    </div>
+    <div class="row swap" id="swap">
+      <b>⇄ Tukar shift</b>
+      <select id="ta" aria-label="Checker pertama"></select>
+      <span class="arrow">⇄</span>
+      <select id="tb" aria-label="Checker kedua"></select>
+      <button id="tukar">Tukar</button>
     </div>
     <div class="row" id="tabs"></div>
     <div id="list"></div>
@@ -222,7 +228,42 @@ function admin() {
     <select data-k="avatar" aria-label="Gambar">${FACES.map(f => opt(f, f, face(r))).join('')}</select>
     <select data-k="shift" aria-label="Shift">${opt('', 'Pilih shift', r.shift)}${opt('1', 'Shift 1', r.shift)}${opt('2', 'Shift 2', r.shift)}</select>
     <button data-k="hadir" class="hadir ${r.status}" aria-pressed="${r.status !== 'absen'}"${r.status === 'job' ? ' disabled' : ''}>${{absen:'Tandai hadir', standby:'✓ Hadir, Stand By', job:'On Job (dari DockQ)'}[r.status]}</button></div>`).join('') || '<p>Tidak ada checker.</p>';
+  fillSwap();
 }
+// ---- Tukar shift: dua checker beda shift saling bertukar ----
+function fillSwap() {
+  const ae = document.activeElement;
+  if (ae && (ae.id === 'ta' || ae.id === 'tb')) return; // jangan ganggu yang sedang memilih
+  const ok = rows.filter(r => r.shift === '1' || r.shift === '2');
+  const opts = cur => '<option value="">Pilih checker…</option>' + ok.map(r =>
+    `<option value="${esc(r.nama)}"${r.nama === cur ? ' selected' : ''}>${esc(r.nama)} (Shift ${esc(r.shift)})</option>`).join('');
+  const a = $('ta').value, b = $('tb').value;
+  $('ta').innerHTML = opts(a); $('tb').innerHTML = opts(b);
+}
+$('tukar').onclick = () => {
+  const A = rows.find(r => r.nama === $('ta').value), B = rows.find(r => r.nama === $('tb').value);
+  if (!A || !B) { $('msg').textContent = 'Pilih dua checker yang akan ditukar.'; return; }
+  if (A.nama === B.nama) { $('msg').textContent = 'Pilih dua checker yang berbeda.'; return; }
+  if (A.shift === B.shift) { $('msg').textContent = 'Kedua checker ada di shift yang sama, tidak perlu ditukar.'; return; }
+  if (!confirm(`Tukar shift?\n${A.nama}: Shift ${A.shift} → Shift ${B.shift}\n${B.nama}: Shift ${B.shift} → Shift ${A.shift}`)) return;
+  const sa = A.shift, sb = B.shift, btn = $('tukar');
+  btn.disabled = true; $('msg').textContent = 'Menukar shift…';
+  const fin = () => { btn.disabled = false; last = ''; load(); };
+  const authErr = res => { if (res && res.authError) { token = ''; $('panel').hidden = true; $('login').hidden = false; } };
+  run('saveBoardChecker', r1 => {
+    if (!r1.ok) { authErr(r1); $('msg').textContent = r1.message; btn.disabled = false; return; }
+    run('saveBoardChecker', r2 => {
+      if (r2.ok) {
+        $('ta').value = $('tb').value = '';
+        $('msg').textContent = `${A.nama} → Shift ${sb}, ${B.nama} → Shift ${sa}. Tukar shift berhasil.`;
+        return fin();
+      }
+      authErr(r2);
+      // Gagal di langkah kedua: kembalikan checker pertama supaya data tidak setengah-setengah
+      run('saveBoardChecker', () => { $('msg').textContent = 'Tukar gagal: ' + r2.message + ' (perubahan dibatalkan).'; fin(); }, token, {nama: A.nama, shift: sa});
+    }, token, {nama: B.nama, shift: sa});
+  }, token, {nama: A.nama, shift: sb});
+};
 $('tabs').onclick = e => {
   if (e.target.id === 'semua') {
     $('msg').textContent = 'Menyimpan…';
@@ -270,7 +311,7 @@ $('list').onclick = e => {
   });
 };
 
-// ---- Detail job: tombol Mulai Proses (WAITING -> PROSES) dan Selesai (PROSES -> SELESAI) ----
+// ---- Detail job + tombol Selesai (hanya untuk job berstatus PROSES) ----
 function jobCard(j) {
   const proses = j.status === 'PROSES';
   const late = proses && j.mulai && Date.now() - new Date(j.mulai).getTime() > limit * 60000;
@@ -284,7 +325,7 @@ function jobCard(j) {
     <dt>Mulai proses</dt><dd>${proses ? jam(j.mulai) : 'Belum diproses'}</dd></dl>
     ${late ? `<div class="late">Proses melebihi ${limit} menit. Alasan keterlambatan wajib diisi.</div><textarea placeholder="cth. Forklift antre, barang berat, dokumen belum lengkap" aria-label="Alasan keterlambatan"></textarea>` : ''}
     ${proses ? `<button class="ok-btn" data-fin="${esc(j.id)}">✔ Selesai</button>`
-             : `<button class="ok-btn start-btn" data-start="${esc(j.id)}">▶ Mulai Proses</button>`}</div>`;
+             : '<button class="ok-btn" disabled>Belum diproses, belum bisa diselesaikan</button>'}</div>`;
 }
 function jobModal(nama, force) {
   const r = rows.find(x => x.nama === nama);
@@ -301,29 +342,20 @@ $('board').onclick = e => {
 };
 $('jm').onclick = e => {
   if (e.target === $('jm') || e.target.id === 'jclose') return closeJob();
-  const b = e.target.closest('[data-fin],[data-start]');
+  const b = e.target.closest('[data-fin]');
   if (!b || b.disabled) return;
-  const start = b.dataset.start !== undefined;
-  const label = start ? '▶ Mulai Proses' : '✔ Selesai';
-  const ta = start ? null : b.closest('.jb').querySelector('textarea'), alasan = ta ? ta.value.trim() : '';
+  const ta = b.closest('.jb').querySelector('textarea'), alasan = ta ? ta.value.trim() : '';
   if (ta && !alasan) { $('jmsg').textContent = 'Alasan keterlambatan wajib diisi.'; ta.focus(); return; }
-  if (b.dataset.sure !== '1') { // tekan dua kali supaya tidak berubah status karena salah ketuk
-    b.dataset.sure = '1'; b.textContent = start ? 'Tekan lagi untuk konfirmasi Mulai Proses' : 'Tekan lagi untuk konfirmasi Selesai';
-    setTimeout(() => { if (b.isConnected && !b.disabled) { delete b.dataset.sure; b.textContent = label; } }, 4000);
+  if (b.dataset.sure !== '1') { // tekan dua kali supaya tidak selesai karena salah ketuk
+    b.dataset.sure = '1'; b.textContent = 'Tekan lagi untuk konfirmasi Selesai';
+    setTimeout(() => { if (b.isConnected && !b.disabled) { delete b.dataset.sure; b.textContent = '✔ Selesai'; } }, 4000);
     return;
   }
   b.disabled = true; b.textContent = 'Menyimpan…'; $('jmsg').textContent = '';
-  if (start) {
-    run('checkerStartJob', res => {
-      if (!res.ok) { jobModal(openNama, true); $('jmsg').textContent = res.message; last = ''; load(); return; }
-      $('jmsg').textContent = 'Job mulai diproses.'; last = ''; load();
-    }, b.dataset.start);
-  } else {
-    run('checkerFinishJob', res => {
-      if (!res.ok) { jobModal(openNama, true); $('jmsg').textContent = res.message; return; }
-      $('jmsg').textContent = 'Job diselesaikan.'; last = ''; load();
-    }, b.dataset.fin, alasan);
-  }
+  run('checkerFinishJob', res => {
+    if (!res.ok) { jobModal(openNama, true); $('jmsg').textContent = res.message; return; }
+    $('jmsg').textContent = 'Job diselesaikan.'; last = ''; load();
+  }, b.dataset.fin, alasan);
 };
 function tick() {
   const d = new Date(), z = {timeZone:'Asia/Jakarta'};
