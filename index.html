@@ -65,8 +65,8 @@ button.hadir.wait{opacity:.6;cursor:wait}
 .job-info b{display:block;font-size:1.15em}
 .lembur{color:var(--job);font-weight:700}
 .tab.on{background:var(--teal);color:#fff}
-.c.job{cursor:pointer}
-.c.job:hover{filter:brightness(1.05)}
+.c[data-n]{cursor:pointer}
+.c[data-n]:hover{filter:brightness(1.05)}
 #jm{position:fixed;inset:0;background:#000b;display:grid;place-items:center;z-index:5;padding:3vh 3vw}
 #jm .box{background:var(--bg);border:3px solid var(--job);border-radius:16px;width:min(760px,100%);max-height:94vh;overflow:auto;padding:20px;font-size:18px}
 .jh{display:flex;align-items:center;gap:14px;margin-bottom:6px}
@@ -85,6 +85,7 @@ button.hadir.wait{opacity:.6;cursor:wait}
 .late{color:var(--job);font-weight:700}
 .ok-btn{width:100%;margin-top:8px;padding:13px 18px;font-size:1.1em;background:var(--ok);border-color:var(--ok);color:#fff}
 .ok-btn[data-sure="1"]{background:var(--job);border-color:var(--job)}
+.start-btn{background:var(--job);border-color:var(--job)}
 .ok-btn[disabled]{background:var(--off);border-color:var(--off);opacity:.6;cursor:not-allowed}
 #jmsg{font-weight:700;min-height:1.3em;margin-top:6px}
 @media (max-width:800px){body{overflow:auto;height:auto}header{flex-wrap:wrap}.logo{height:56px}.sum{grid-template-columns:1fr}#board{flex-direction:column;flex:none}.grid{overflow:visible}#board .grid{flex:none}footer{flex-wrap:wrap;gap:8px}}
@@ -195,7 +196,7 @@ function show(res) {
   $('sum').innerHTML = Object.keys(LABEL).map(k =>
     `<div class="${k}">${LABEL[k]}<b>${list.filter(r => r.status === k).length}</b></div>`).join('');
   $('board').innerHTML = list.length ? '<div class="grid">' + list.map((r, i) =>
-    `<div class="c ${r.status}" style="--i:${i}"${r.status === 'job' ? ` data-n="${esc(r.nama)}" title="Ketuk untuk detail"` : ''}><div class="a">${pic(r)}</div><div class="n">${esc(r.nama)}</div><div class="st">${LABEL[r.status]}</div>${detail(r)}</div>`).join('') + '</div>'
+    `<div class="c ${r.status}" style="--i:${i}"${r.jobs.length ? ` data-n="${esc(r.nama)}" title="Ketuk untuk detail"` : ''}><div class="a">${pic(r)}</div><div class="n">${esc(r.nama)}</div><div class="st">${LABEL[r.status]}</div>${detail(r)}</div>`).join('') + '</div>'
     : `<p>Belum ada checker di Shift ${active}. Atur lewat tombol Atur checker.</p>`;
   fit();
   if (openNama) jobModal(openNama);
@@ -325,7 +326,7 @@ function jobCard(j) {
     <dt>Mulai proses</dt><dd>${proses ? jam(j.mulai) : 'Belum diproses'}</dd></dl>
     ${late ? `<div class="late">Proses melebihi ${limit} menit. Alasan keterlambatan wajib diisi.</div><textarea placeholder="cth. Forklift antre, barang berat, dokumen belum lengkap" aria-label="Alasan keterlambatan"></textarea>` : ''}
     ${proses ? `<button class="ok-btn" data-fin="${esc(j.id)}">✔ Selesai</button>`
-             : '<button class="ok-btn" disabled>Belum diproses, belum bisa diselesaikan</button>'}</div>`;
+             : `<button class="ok-btn start-btn" data-start="${esc(j.id)}">▶ Mulai Proses</button>`}</div>`;
 }
 function jobModal(nama, force) {
   const r = rows.find(x => x.nama === nama);
@@ -342,6 +343,14 @@ $('board').onclick = e => {
 };
 $('jm').onclick = e => {
   if (e.target === $('jm') || e.target.id === 'jclose') return closeJob();
+  const st = e.target.closest('[data-start]');
+  if (st && !st.disabled) {
+    st.disabled = true; st.textContent = 'Menyimpan…'; $('jmsg').textContent = '';
+    return run('checkerStartJob', res => {
+      if (!res.ok) { jobModal(openNama, true); $('jmsg').textContent = res.message; return; }
+      $('jmsg').textContent = 'Job mulai diproses.'; last = ''; load();
+    }, st.dataset.start);
+  }
   const b = e.target.closest('[data-fin]');
   if (!b || b.disabled) return;
   const ta = b.closest('.jb').querySelector('textarea'), alasan = ta ? ta.value.trim() : '';
